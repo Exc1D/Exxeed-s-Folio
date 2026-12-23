@@ -1,0 +1,455 @@
+@import "tailwindcss";
+
+@theme {
+  /* Exact 2+1 typography adapted from tagtuyot.vercel.app */
+  --font-serif: "Fraunces", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  /* Lamp-aware semantic surface & ink tokens */
+  --color-paper: var(--bg-paper);
+  --color-paper-2: var(--bg-paper-2);
+  --color-sheet: var(--bg-sheet);
+  --color-ink: var(--tx-ink);
+  --color-ink-2: var(--tx-ink-2);
+  --color-ink-3: var(--tx-ink-3);
+  --color-rule: var(--bd-rule);
+  --color-rule-2: var(--bd-rule-2);
+  --color-sun: var(--folio-sun);
+  --color-sun-ink: var(--folio-accent);
+  --color-sun-wash: var(--folio-accent-soft);
+  --color-crit: #8f1811;
+  --color-crit-fill: #9e1b14;
+  --color-ochre: #b37b3c;
+  --color-ochre-ink: #7d5200;
+  --color-atlas: #285e8a;
+}
+
+/* ---- Mood Lamp 1: Warm Archival Paper (default, from tagtuyot.vercel.app) ---- */
+:root,
+[data-lamp="paper"] {
+  --bg-paper: #efe8da;
+  --bg-paper-2: #e6dfd0;
+  --bg-sheet: #f6f1e7;
+  --bg-header: rgba(239, 232, 218, 0.94);
+  --tx-ink: #17130f;
+  --tx-ink-2: #463f36;
+  --tx-ink-3: #6b6154;
+  --bd-rule: rgba(23, 19, 15, 0.14);
+  --bd-rule-2: rgba(23, 19, 15, 0.32);
+  --folio-sun: #e0461d;
+  --folio-accent: #a8330e;
+  --folio-accent-btn: #c83c17;
+  --folio-accent-hover: #a8330e;
+  --folio-accent-soft: rgba(224, 70, 29, 0.085);
+  --folio-accent-ink: #f6f1e7;
+  --folio-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --folio-ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+  color-scheme: light;
+}
+
+/* ---- Mood Lamp 2: Golden Hour Linen ---- */
+[data-lamp="golden"] {
+  --bg-paper: #e9dcc4;
+  --bg-paper-2: #decfb3;
+  --bg-sheet: #f2e8d4;
+  --bg-header: rgba(233, 220, 196, 0.94);
+  --tx-ink: #1f160d;
+  --tx-ink-2: #4c3b2a;
+  --tx-ink-3: #6e5943;
+  --bd-rule: rgba(31, 22, 13, 0.15);
+  --bd-rule-2: rgba(31, 22, 13, 0.34);
+  --folio-sun: #d94318;
+  --folio-accent: #9e2d0b;
+  --folio-accent-btn: #c03712;
+  --folio-accent-hover: #9e2d0b;
+  --folio-accent-soft: rgba(217, 67, 24, 0.11);
+  --folio-accent-ink: #f6efe2;
+  color-scheme: light;
+}
+
+/* ---- Mood Lamp 3: Quiet Study Dusk (bonfire & terminal night mode) ---- */
+[data-lamp="dusk"] {
+  --bg-paper: #171310;
+  --bg-paper-2: #26201a;
+  --bg-sheet: #1f1a15;
+  --bg-header: rgba(23, 19, 16, 0.92);
+  --tx-ink: #efe8da;
+  --tx-ink-2: #c9beac;
+  --tx-ink-3: #9c9180;
+  --bd-rule: rgba(239, 232, 218, 0.13);
+  --bd-rule-2: rgba(239, 232, 218, 0.28);
+  --folio-sun: #f05a28;
+  --folio-accent: #f38458;
+  --folio-accent-btn: #d84b1e;
+  --folio-accent-hover: #e45c2f;
+  --folio-accent-soft: rgba(240, 90, 40, 0.14);
+  --folio-accent-ink: #fff8ee;
+  color-scheme: dark;
+}
+
+/* Accent overrides honored seamlessly across all lamps */
+[data-accent="verdigris"] {
+  --folio-sun: #e0461d;
+  --folio-accent: #a8330e;
+  --folio-accent-btn: #c83c17;
+  --folio-accent-hover: #a8330e;
+  --folio-accent-soft: rgba(224, 70, 29, 0.085);
+}
+
+[data-lamp="dusk"][data-accent="verdigris"] {
+  --folio-sun: #f05a28;
+  --folio-accent: #f4865c;
+  --folio-accent-btn: #d84b1e;
+  --folio-accent-hover: #e45c2f;
+  --folio-accent-soft: rgba(240, 90, 40, 0.14);
+}
+
+[data-accent="brass"] {
+  --folio-sun: #c8913a;
+  --folio-accent: #7d5200;
+  --folio-accent-btn: #8f5e0c;
+  --folio-accent-hover: #6e4800;
+  --folio-accent-soft: rgba(179, 123, 60, 0.13);
+}
+
+[data-lamp="dusk"][data-accent="brass"] {
+  --folio-sun: #e4b45c;
+  --folio-accent: #e9c074;
+  --folio-accent-btn: #a6741f;
+  --folio-accent-hover: #ba8428;
+  --folio-accent-soft: rgba(228, 180, 92, 0.14);
+}
+
+[data-accent="slate"] {
+  --folio-sun: #3975a8;
+  --folio-accent: #285e8a;
+  --folio-accent-btn: #285e8a;
+  --folio-accent-hover: #1f4b6f;
+  --folio-accent-soft: rgba(40, 94, 138, 0.1);
+}
+
+[data-lamp="dusk"][data-accent="slate"] {
+  --folio-sun: #6ca6d4;
+  --folio-accent: #8abde5;
+  --folio-accent-btn: #356c9b;
+  --folio-accent-hover: #427fb3;
+  --folio-accent-soft: rgba(108, 166, 212, 0.14);
+}
+
+html,
+body {
+  background-color: var(--bg-paper);
+  color: var(--tx-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  transition: background-color 360ms var(--folio-ease), color 360ms var(--folio-ease);
+}
+
+/* Tactile archival paper grain overlay */
+.folio-grain {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  mix-blend-mode: multiply;
+  opacity: 0.4;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .3 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  transition: opacity 360ms ease;
+}
+
+[data-lamp="dusk"] .folio-grain {
+  mix-blend-mode: screen;
+  opacity: 0.08;
+}
+
+/* Smooth page/entry arrival */
+@keyframes folioPageIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.folio-page-in {
+  animation: folioPageIn 360ms var(--folio-ease) both;
+}
+
+/* Playful tactile sun stamp press */
+@keyframes folioStampBounce {
+  0% {
+    transform: scale(1.28) rotate(-14deg);
+    opacity: 0.4;
+  }
+  55% {
+    transform: scale(0.94) rotate(-5deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-7deg);
+    opacity: 1;
+  }
+}
+
+.folio-stamp-pressed {
+  animation: folioStampBounce 340ms var(--folio-ease) both;
+}
+
+/* Gentle breathing hover on the header orange sun */
+.folio-mark-sun {
+  background-color: var(--folio-sun);
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  transition: transform 280ms var(--folio-ease), opacity 220ms ease, background-color 300ms ease;
+}
+
+.folio-mark-sun.is-waiting {
+  opacity: 0;
+  transform: scale(0.85);
+}
+
+.group:hover .folio-mark-sun:not(.is-waiting) {
+  transform: scale(1.16);
+}
+
+.folio-mark-word {
+  font-family: var(--font-serif);
+  font-variation-settings: "opsz" 72;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  transition: opacity 550ms ease, transform 750ms var(--folio-ease);
+}
+
+.folio-mark-word.is-waiting {
+  opacity: 0;
+  transform: translateX(-8px);
+}
+
+/* Accent utility helpers bound to CSS variables */
+.accent-btn {
+  background-color: var(--folio-accent-btn);
+  color: var(--folio-accent-ink);
+  transition: background-color 150ms var(--folio-ease), transform 140ms var(--folio-ease);
+}
+
+.accent-btn:hover:not(:disabled) {
+  background-color: var(--folio-accent-hover);
+}
+
+.accent-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.accent-text {
+  color: var(--folio-accent);
+}
+
+.accent-bg-soft {
+  background-color: var(--folio-accent-soft);
+}
+
+.accent-border {
+  border-color: var(--folio-accent);
+}
+
+.focus-ring:focus-visible {
+  outline: 2px solid var(--folio-accent);
+  outline-offset: 2px;
+}
+
+/* Ultra-thin reading progress thread across header top */
+.folio-reading-thread {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background-color: var(--folio-sun);
+  transform-origin: 0 50%;
+  z-index: 45;
+  pointer-events: none;
+  transition: transform 80ms linear;
+}
+
+/* Long-form editorial prose & writer canvas styling */
+.folio-prose {
+  line-height: 1.78;
+  color: var(--tx-ink);
+}
+
+.folio-prose.prose-serif {
+  font-family: var(--font-serif);
+  font-variation-settings: "opsz" 16;
+}
+
+.folio-prose.prose-sans {
+  font-family: var(--font-sans);
+}
+
+.folio-prose.scale-small {
+  font-size: 0.96875rem;
+}
+
+.folio-prose.scale-medium {
+  font-size: 1.0625rem;
+}
+
+.folio-prose.scale-large {
+  font-size: 1.1875rem;
+}
+
+.folio-prose > * + * {
+  margin-top: 1.25em;
+}
+
+.folio-prose p {
+  text-wrap: pretty;
+}
+
+/* Handsome editorial drop cap for the opening paragraph of published entries */
+.folio-drop-cap > p:first-of-type::first-letter {
+  font-family: var(--font-serif);
+  font-variation-settings: "opsz" 144;
+  float: left;
+  font-size: 3.35em;
+  line-height: 0.82;
+  font-weight: 600;
+  padding-right: 0.14em;
+  padding-top: 0.06em;
+  color: var(--folio-sun);
+}
+
+.folio-prose h2 {
+  font-family: var(--font-serif);
+  font-variation-settings: "opsz" 48;
+  font-size: 1.55em;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  margin-top: 1.9em;
+  margin-bottom: 0.55em;
+  color: var(--tx-ink);
+  text-wrap: balance;
+}
+
+.folio-prose h3 {
+  font-family: var(--font-serif);
+  font-variation-settings: "opsz" 32;
+  font-size: 1.25em;
+  font-weight: 600;
+  line-height: 1.32;
+  margin-top: 1.55em;
+  margin-bottom: 0.45em;
+  color: var(--tx-ink);
+}
+
+.folio-prose ul {
+  list-style-type: disc;
+  padding-left: 1.4em;
+}
+
+.folio-prose ol {
+  list-style-type: decimal;
+  padding-left: 1.4em;
+}
+
+.folio-prose li + li {
+  margin-top: 0.35em;
+}
+
+/* Hairline editorial blockquote */
+.folio-prose blockquote {
+  margin: 1.75em 0;
+  padding: 1em 1.25em;
+  border-top: 1px solid var(--bd-rule-2);
+  border-bottom: 1px solid var(--bd-rule-2);
+  background-color: var(--bg-sheet);
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.08em;
+  color: var(--tx-ink-2);
+}
+
+.folio-prose a {
+  color: var(--folio-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.folio-prose a:hover {
+  color: var(--folio-accent-hover);
+}
+
+.folio-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.87em;
+  background-color: var(--bg-paper-2);
+  padding: 0.14em 0.36em;
+  border-radius: 3px;
+  color: var(--tx-ink);
+}
+
+.folio-prose pre {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  line-height: 1.62;
+  background-color: var(--bg-paper-2);
+  border: 1px solid var(--bd-rule);
+  border-radius: 4px;
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  color: var(--tx-ink);
+}
+
+.folio-prose pre code {
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+}
+
+.folio-prose hr {
+  border: 0;
+  border-top: 1px solid var(--bd-rule-2);
+  margin: 2.25em 0;
+}
+
+.folio-editor-surface:empty::before {
+  content: attr(data-placeholder);
+  color: var(--tx-ink-3);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.folio-editor-surface:focus {
+  outline: none;
+}
+
+/* Gentle dusk-friendly sun halo behind empty states and intro */
+.folio-sun-disc {
+  background-color: var(--folio-sun);
+  border-radius: 50%;
+  opacity: 0.14;
+  transition: transform 500ms var(--folio-ease), opacity 360ms ease;
+}
+
+[data-lamp="dusk"] .folio-sun-disc {
+  opacity: 0.22;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

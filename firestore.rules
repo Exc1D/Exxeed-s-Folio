@@ -1,0 +1,169 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'davidaviado.dla@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---- Post Validation Blueprint ----
+    function isValidPost(data) {
+      return data.keys().hasAll([
+          'title', 'slug', 'excerpt', 'contentHtml', 'status',
+          'topic', 'entryNumber', 'wordCount', 'readingMinutes',
+          'pinned', 'authorId', 'authorName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'slug', 'excerpt', 'contentHtml', 'status',
+          'topic', 'entryNumber', 'wordCount', 'readingMinutes',
+          'pinned', 'authorId', 'authorName', 'createdAt', 'updatedAt', 'publishedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 120 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.excerpt is string && data.excerpt.size() <= 320
+        && data.contentHtml is string && data.contentHtml.size() <= 60000
+        && data.status is string && data.status in ['draft', 'published']
+        && data.topic is string && data.topic.size() <= 40
+        && data.entryNumber is number && data.entryNumber >= 1 && data.entryNumber <= 999999
+        && data.wordCount is number && data.wordCount >= 0 && data.wordCount <= 50000
+        && data.readingMinutes is number && data.readingMinutes >= 1 && data.readingMinutes <= 300
+        && data.pinned is bool
+        && data.authorId is string && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('publishedAt' in data) || data.publishedAt == null || data.publishedAt is timestamp);
+    }
+
+    // ---- SiteSettings Validation Blueprint ----
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+          'blogTitle', 'tagline', 'aboutText', 'authorDisplayName',
+          'readingWidth', 'proseFont', 'fontScale',
+          'showGridLines', 'showWritingPrompts', 'accentTone',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'blogTitle', 'tagline', 'aboutText', 'authorDisplayName',
+          'readingWidth', 'proseFont', 'fontScale',
+          'showGridLines', 'showWritingPrompts', 'accentTone',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.blogTitle is string && data.blogTitle.size() >= 1 && data.blogTitle.size() <= 60
+        && data.tagline is string && data.tagline.size() <= 180
+        && data.aboutText is string && data.aboutText.size() <= 4000
+        && data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 80
+        && data.readingWidth is string && data.readingWidth in ['narrow', 'standard', 'wide']
+        && data.proseFont is string && data.proseFont in ['serif', 'sans']
+        && data.fontScale is string && data.fontScale in ['small', 'medium', 'large']
+        && data.showGridLines is bool
+        && data.showWritingPrompts is bool
+        && data.accentTone is string && data.accentTone in ['verdigris', 'brass', 'slate']
+        && data.updatedBy is string && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- /posts/{postId} ----
+    match /posts/{postId} {
+      // Single-document read: published entries are public; drafts require admin
+      allow get: if isValidId(postId) && (
+        existing().status == 'published' || isAdmin()
+      );
+
+      // List queries: rule enforces status == 'published' for public visitors; admin can list all
+      allow list: if resource.data.status == 'published' || isAdmin();
+
+      // Create: strictly verified admin, valid schema, owner match, server timestamps
+      allow create: if isAdmin()
+        && isValidId(postId)
+        && isValidPost(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!('publishedAt' in incoming()) || incoming().publishedAt == null || incoming().publishedAt == request.time);
+
+      // Update: strictly verified admin, valid schema, immutable authorId/createdAt, action allowlist
+      allow update: if isAdmin()
+        && isValidId(postId)
+        && isValidPost(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Edit or publish/unpublish entry
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'slug', 'excerpt', 'contentHtml', 'status',
+            'topic', 'entryNumber', 'wordCount', 'readingMinutes',
+            'pinned', 'authorName', 'updatedAt', 'publishedAt'
+          ])
+        );
+
+      // Delete: strictly verified admin
+      allow delete: if isAdmin() && isValidId(postId);
+    }
+
+    // ---- /settings/{settingId} ----
+    match /settings/{settingId} {
+      // Public site configuration document at /settings/site only
+      allow get: if isValidId(settingId) && settingId == 'site';
+      allow list: if false;
+
+      allow create: if isAdmin()
+        && isValidId(settingId)
+        && settingId == 'site'
+        && isValidSiteSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(settingId)
+        && settingId == 'site'
+        && isValidSiteSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'blogTitle', 'tagline', 'aboutText', 'authorDisplayName',
+          'readingWidth', 'proseFont', 'fontScale',
+          'showGridLines', 'showWritingPrompts', 'accentTone',
+          'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ---- /admins/{uid} ----
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,219 @@
+{
+  "entities": {
+    "Post": {
+      "title": "Post",
+      "description": "A personal journal entry or blog post authored inside Folio.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Display title of the entry."
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "URL-safe slug identifier for clean entry links."
+        },
+        "excerpt": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "Short summary or opening line shown in the archive index."
+        },
+        "contentHtml": {
+          "type": "string",
+          "maxLength": 60000,
+          "description": "Sanitized rich-text HTML body authored in the Folio web editor."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"],
+          "description": "Publication visibility state."
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional single-line editorial category or shelf label."
+        },
+        "entryNumber": {
+          "type": "number",
+          "description": "Sequential ledger index number for the entry."
+        },
+        "wordCount": {
+          "type": "number",
+          "description": "Calculated word count of the entry body."
+        },
+        "readingMinutes": {
+          "type": "number",
+          "description": "Estimated reading time in minutes."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the entry is featured at the top of the journal."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the author."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Public display name chosen by the author."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp set when the entry was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated whenever the entry is saved."
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp indicating when the entry was published."
+        }
+      },
+      "required": [
+        "title",
+        "slug",
+        "excerpt",
+        "contentHtml",
+        "status",
+        "topic",
+        "entryNumber",
+        "wordCount",
+        "readingMinutes",
+        "pinned",
+        "authorId",
+        "authorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Public site configuration and reading preferences controlled from Mini Settings.",
+      "type": "object",
+      "properties": {
+        "blogTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Wordmark title displayed in the top bar and page metadata."
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 180,
+          "description": "Brief quiet subtitle displayed on the journal masthead."
+        },
+        "aboutText": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Short personal bio or manifesto shown on the About page."
+        },
+        "authorDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Public author name attached to entries."
+        },
+        "readingWidth": {
+          "type": "string",
+          "enum": ["narrow", "standard", "wide"],
+          "description": "Maximum column measure for reading prose."
+        },
+        "proseFont": {
+          "type": "string",
+          "enum": ["serif", "sans"],
+          "description": "Font family posture for long-form entry prose."
+        },
+        "fontScale": {
+          "type": "string",
+          "enum": ["small", "medium", "large"],
+          "description": "Base text size step for comfortable reading."
+        },
+        "showGridLines": {
+          "type": "boolean",
+          "description": "Whether subtle hairline modular grid lines appear in the background."
+        },
+        "showWritingPrompts": {
+          "type": "boolean",
+          "description": "Whether calm optional writing prompts appear inside the writer workspace."
+        },
+        "accentTone": {
+          "type": "string",
+          "enum": ["verdigris", "brass", "slate"],
+          "description": "Restrained 10% accent color theme for interactive buttons and links."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who last updated settings."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last settings update."
+        }
+      },
+      "required": [
+        "blogTitle",
+        "tagline",
+        "aboutText",
+        "authorDisplayName",
+        "readingWidth",
+        "proseFont",
+        "fontScale",
+        "showGridLines",
+        "showWritingPrompts",
+        "accentTone",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed administrator grant document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Role marker granting admin privileges."
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when admin access was granted."
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/Post" },
+      "description": "Published blog entries are readable by everyone; drafts and all write actions are restricted to the verified owner/admin."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Single public site configuration document stored at /settings/site, editable only by the verified owner/admin."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-only self-check admin registry managed outside client SDKs."
+    }
+  }
+}
