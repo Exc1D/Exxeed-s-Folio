@@ -445,6 +445,72 @@ body {
   opacity: 0.22;
 }
 
+/* Optional drafting grid: faint notebook squares, fading toward the foot */
+.folio-desk-grid {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--bd-rule) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bd-rule) 1px, transparent 1px);
+  background-size: 32px 32px;
+  opacity: 0.45;
+  mask-image: linear-gradient(#000 40%, rgba(0, 0, 0, 0.35));
+}
+
+::selection {
+  background-color: var(--folio-accent-btn);
+  color: var(--folio-accent-ink);
+}
+
+.folio-prose {
+  overflow-wrap: break-word;
+}
+
+.folio-prose::after {
+  content: "";
+  display: block;
+  clear: both;
+}
+
+.folio-skip {
+  position: fixed;
+  left: 1rem;
+  top: 0.75rem;
+  z-index: 80;
+  transform: translateY(-200%);
+}
+
+.folio-skip:focus {
+  transform: none;
+}
+
+/* A printed entry is just the page: ink, paper, nothing else */
+@media print {
+  :root,
+  [data-lamp] {
+    --bg-paper: #fff;
+    --bg-paper-2: #f4f4f4;
+    --bg-sheet: #fff;
+    --tx-ink: #000;
+    --tx-ink-2: #222;
+    --tx-ink-3: #555;
+  }
+
+  .folio-no-print,
+  .folio-grain,
+  .folio-desk-grid,
+  .folio-reading-thread,
+  aside {
+    display: none !important;
+  }
+
+  article {
+    max-width: none !important;
+    animation: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -452,4 +518,9 @@ body {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
+}
+
+main,
+footer {
+  position: relative;
 }

@@ -1,6 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ArrowUp, PenLine, Shuffle } from 'lucide-react';
-import type { AppRoute, LampMode, PostRecord, SiteSettings } from '../types/blog';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Link2, PenLine, Shuffle } from 'lucide-react';
+import type { PostRecord, SiteSettings } from '../types/blog';
+import { chronological, loadStampedIds, postDate, saveStampedIds } from '../lib/posts';
+import { Link, useNavigate } from '../lib/router';
+import { ReadingThread } from './ReadingThread';
 import {
   formatEntryNumber,
   formatLedgerDate,
@@ -15,23 +18,7 @@ interface JournalViewProps {
   settings: SiteSettings;
   isAdmin: boolean;
   loading: boolean;
-  lampMode: LampMode;
   soundEnabled: boolean;
-  onNavigate: (route: AppRoute) => void;
-  onSignIn: () => void;
-}
-
-const STAMP_STORAGE_KEY = 'folio_sun_stamps_v1';
-
-function loadStampedIds(): string[] {
-  try {
-    const raw = localStorage.getItem(STAMP_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
 }
 
 function getTimeOfDayGreeting(): string {
@@ -49,37 +36,49 @@ export function JournalView({
   isAdmin,
   loading,
   soundEnabled,
-  onNavigate,
 }: JournalViewProps) {
+  const navigate = useNavigate();
   const displayPosts = useMemo(
     () => (isAdmin ? posts : posts.filter((p) => p.status === 'published')),
     [posts, isAdmin],
   );
   const currentPost = activePost ?? displayPosts[0] ?? null;
 
-  const [stampedIds, setStampedIds] = useState<string[]>(() => loadStampedIds());
+  const [stampedIds, setStampedIds] = useState<string[]>(loadStampedIds);
   const [justStampedId, setJustStampedId] = useState<string | null>(null);
-  const [readProgress, setReadProgress] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const articleRef = useRef<HTMLElement | null>(null);
 
-  // Track quiet vertical reading progress across the current entry
+  const sanitizedHtml = useMemo(
+    () => sanitizePostHtml(currentPost?.contentHtml ?? ''),
+    [currentPost?.contentHtml],
+  );
+
+  const { older, newer } = useMemo(() => {
+    const ordered = chronological(displayPosts);
+    const i = ordered.findIndex((p) => p.id === currentPost?.id);
+    return {
+      older: i >= 0 ? (ordered[i + 1] ?? null) : null,
+      newer: i > 0 ? ordered[i - 1] : null,
+    };
+  }, [displayPosts, currentPost?.id]);
+
+  // Left and right arrows turn the page, like a book.
   useEffect(() => {
-    const onScroll = () => {
-      const docHeight =
-        document.documentElement.scrollHeight - window.innerHeight;
-      if (docHeight <= 40) {
-        setReadProgress(1);
-        return;
-      }
-      setReadProgress(Math.max(0, Math.min(1, window.scrollY / docHeight)));
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const el = e.target as HTMLElement;
+      if (el.closest('input, textarea, select, pre, [contenteditable="true"]')) return;
+      const next = e.key === 'ArrowLeft' ? older : e.key === 'ArrowRight' ? newer : null;
+      if (!next) return;
+      if (soundEnabled) playPaperFlip();
+      navigate({ view: 'post', slug: next.slug });
     };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-    };
-  }, [currentPost?.id]);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [older, newer, soundEnabled, navigate]);
+
+  useEffect(() => setCopied(false), [currentPost?.id]);
 
   const widthClass =
     settings.readingWidth === 'narrow'
@@ -98,15 +97,23 @@ export function JournalView({
       ? stampedIds.filter((id) => id !== postId)
       : [...stampedIds, postId];
     setStampedIds(next);
-    try {
-      localStorage.setItem(STAMP_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore storage quota errors
-    }
+    saveStampedIds(next);
     if (!exists) {
       setJustStampedId(postId);
       if (soundEnabled) playStampPress();
-      window.setTimeout(() => setJustStampedId(null), 420);
+      window.setTimeout(() => setJustStampedId(null), 1800);
+    }
+  };
+
+  const handleCopyLink = async (slug: string) => {
+    try {
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/post/${encodeURIComponent(slug)}`,
+      );
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
     }
   };
 
@@ -114,15 +121,12 @@ export function JournalView({
     if (displayPosts.length <= 1 || !currentPost) return;
     const candidates = displayPosts.filter((p) => p.id !== currentPost.id);
     const pick = candidates[Math.floor(Math.random() * candidates.length)];
-    if (pick) {
-      if (soundEnabled) playPaperFlip();
-      onNavigate({ view: 'post', slug: pick.slug });
-    }
+    if (soundEnabled) playPaperFlip();
+    navigate({ view: 'post', slug: pick.slug });
   };
 
-  const handleSelectPost = (slug: string) => {
+  const flip = () => {
     if (soundEnabled) playPaperFlip();
-    onNavigate({ view: 'post', slug });
   };
 
   if (loading) {
@@ -183,7 +187,7 @@ export function JournalView({
               <div className="mt-7 flex flex-wrap items-center gap-4">
                 <button
                   type="button"
-                  onClick={() => onNavigate({ view: 'editor' })}
+                  onClick={() => navigate({ view: 'editor' })}
                   className="accent-btn px-5 py-2.5 text-sm font-medium rounded-sm inline-flex items-center gap-2 cursor-pointer focus-ring"
                 >
                   <PenLine size={15} />
@@ -191,7 +195,7 @@ export function JournalView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onNavigate({ view: 'admin' })}
+                  onClick={() => navigate({ view: 'admin' })}
                   className="px-4 py-2.5 text-sm font-medium text-ink border border-rule-2 hover:border-ink rounded-sm transition-colors cursor-pointer focus-ring"
                 >
                   Open Admin
@@ -204,22 +208,13 @@ export function JournalView({
     );
   }
 
-  const sanitizedHtml = sanitizePostHtml(currentPost.contentHtml);
-  const currentDate =
-    currentPost.publishedAt?.toDate() ?? currentPost.createdAt?.toDate() ?? null;
+  const currentDate = postDate(currentPost);
   const recentRail = displayPosts.slice(0, 7);
   const isStamped = stampedIds.includes(currentPost.id);
-  const pct = Math.round(readProgress * 100);
+  const publishedTotal = displayPosts.filter((p) => p.status === 'published').length;
 
   return (
     <>
-      {/* Razor-thin orange sun reading thread along the top edge of the viewport */}
-      <div
-        aria-hidden="true"
-        className="folio-reading-thread"
-        style={{ transform: `scaleX(${readProgress})` }}
-      />
-
       <div className="max-w-[1200px] mx-auto px-6 sm:px-8 py-10 sm:py-14">
         {/* Quiet masthead when viewing Journal root */}
         {!activePost && (
@@ -233,8 +228,8 @@ export function JournalView({
               </p>
             </div>
             <span className="font-mono text-xs tabular-nums text-ink-3 whitespace-nowrap shrink-0">
-              {displayPosts.filter((p) => p.status === 'published').length}{' '}
-              {displayPosts.filter((p) => p.status === 'published').length === 1
+              {publishedTotal}{' '}
+              {publishedTotal === 1
                 ? 'published entry'
                 : 'published entries'}
             </span>
@@ -243,7 +238,11 @@ export function JournalView({
 
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_272px] gap-12 lg:gap-16 items-start">
           {/* Primary Reading Column */}
-          <article key={currentPost.id} className={`${widthClass} w-full folio-page-in`}>
+          <article
+            ref={articleRef}
+            key={currentPost.id}
+            className={`${widthClass} w-full min-w-0 folio-page-in`}
+          >
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-mono tabular-nums text-ink-3">
               <span>No. {formatEntryNumber(currentPost.entryNumber)}</span>
               <span aria-hidden="true">·</span>
@@ -270,23 +269,21 @@ export function JournalView({
 
             {isAdmin && (
               <div className="mt-5 flex items-center gap-5 text-xs font-sans text-ink-2">
-                <button
-                  type="button"
-                  onClick={() => onNavigate({ view: 'editor', postId: currentPost.id })}
-                  className="accent-text hover:underline underline-offset-4 cursor-pointer focus-ring rounded-sm"
+                <Link
+                  to={{ view: 'editor', postId: currentPost.id }}
+                  className="accent-text hover:underline underline-offset-4 focus-ring rounded-sm"
                 >
                   Edit this entry
-                </button>
+                </Link>
                 <span aria-hidden="true" className="text-rule-2">
                   /
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onNavigate({ view: 'admin' })}
-                  className="hover:text-ink hover:underline underline-offset-4 cursor-pointer focus-ring rounded-sm"
+                <Link
+                  to={{ view: 'admin' }}
+                  className="hover:text-ink hover:underline underline-offset-4 focus-ring rounded-sm"
                 >
                   Manage entries
-                </button>
+                </Link>
               </div>
             )}
 
@@ -325,17 +322,24 @@ export function JournalView({
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (soundEnabled) playPaperFlip();
-                  onNavigate({ view: 'archive' });
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-sans text-ink-2 hover:text-ink transition-colors cursor-pointer focus-ring rounded-sm"
-              >
-                Browse full archive
-                <ArrowRight size={13} />
-              </button>
+              <div className="flex items-center gap-4 text-xs text-ink-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLink(currentPost.slug)}
+                  className="inline-flex items-center gap-1.5 hover:text-ink transition-colors cursor-pointer focus-ring rounded-sm"
+                >
+                  <Link2 size={13} />
+                  <span aria-live="polite">{copied ? 'Link copied' : 'Copy link'}</span>
+                </button>
+                <Link
+                  to={{ view: 'archive' }}
+                  onClick={flip}
+                  className="inline-flex items-center gap-1.5 hover:text-ink transition-colors focus-ring rounded-sm"
+                >
+                  Browse full archive
+                  <ArrowRight size={13} />
+                </Link>
+              </div>
             </div>
             {justStampedId === currentPost.id && (
               <p
@@ -344,6 +348,38 @@ export function JournalView({
               >
                 Folded the corner with a quiet sun mark.
               </p>
+            )}
+
+            {(older || newer) && (
+              <nav
+                aria-label="Turn the page"
+                className="folio-no-print mt-10 grid grid-cols-2 gap-px bg-rule border-t border-b border-rule"
+              >
+                {[
+                  { post: older, label: 'Earlier page', align: 'text-left items-start', icon: true },
+                  { post: newer, label: 'Later page', align: 'text-right items-end', icon: false },
+                ].map(({ post, label, align, icon }) =>
+                  post ? (
+                    <Link
+                      key={label}
+                      to={{ view: 'post', slug: post.slug }}
+                      onClick={flip}
+                      className={`group flex flex-col gap-1.5 bg-paper py-5 ${icon ? 'pr-4' : 'pl-4'} ${align} focus-ring`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-3">
+                        {icon && <ArrowLeft size={11} />}
+                        {label}
+                        {!icon && <ArrowRight size={11} />}
+                      </span>
+                      <span className="font-serif text-base font-medium leading-snug text-ink line-clamp-2 group-hover:text-[var(--folio-accent)] transition-colors">
+                        {post.title}
+                      </span>
+                    </Link>
+                  ) : (
+                    <span key={label} className="bg-paper" />
+                  ),
+                )}
+              </nav>
             )}
           </article>
 
@@ -368,13 +404,12 @@ export function JournalView({
                     Shuffle
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => onNavigate({ view: 'archive' })}
-                  className="text-xs text-ink-2 hover:text-ink underline underline-offset-4 decoration-rule-2 cursor-pointer focus-ring rounded-sm"
+                <Link
+                  to={{ view: 'archive' }}
+                  className="text-xs text-ink-2 hover:text-ink underline underline-offset-4 decoration-rule-2 focus-ring rounded-sm"
                 >
                   All
-                </button>
+                </Link>
               </div>
             </div>
 
@@ -382,13 +417,14 @@ export function JournalView({
               {recentRail.map((post) => {
                 const selected = post.id === currentPost.id;
                 const marked = stampedIds.includes(post.id);
-                const date = post.publishedAt?.toDate() ?? post.createdAt?.toDate() ?? null;
+                const date = postDate(post);
                 return (
                   <li key={post.id}>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectPost(post.slug)}
-                      className={`w-full text-left py-3.5 transition-colors cursor-pointer focus-ring rounded-sm group ${
+                    <Link
+                      to={{ view: 'post', slug: post.slug }}
+                      onClick={flip}
+                      aria-current={selected ? 'page' : undefined}
+                      className={`block py-3.5 transition-colors focus-ring rounded-sm group ${
                         selected ? 'accent-text' : 'text-ink'
                       }`}
                     >
@@ -422,43 +458,28 @@ export function JournalView({
                           </>
                         )}
                       </div>
-                    </button>
+                    </Link>
                   </li>
                 );
               })}
             </ul>
 
-            {/* Quiet Reading Compass */}
-            <div className="mt-5 flex items-center justify-between text-[11px] font-mono tabular-nums text-ink-3">
-              <span>{pct}% read</span>
-              {pct > 25 && (
-                <button
-                  type="button"
-                  onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-                  className="inline-flex items-center gap-1 font-sans text-ink-2 hover:text-ink cursor-pointer focus-ring rounded-sm"
-                >
-                  <ArrowUp size={11} />
-                  Top
-                </button>
-              )}
-            </div>
+            <ReadingThread key={currentPost.id} target={articleRef} />
 
             {isAdmin && (
               <div className="mt-6 pt-5 border-t border-rule flex flex-col items-start gap-2.5 text-sm">
-                <button
-                  type="button"
-                  onClick={() => onNavigate({ view: 'settings' })}
-                  className="text-ink-2 hover:text-ink underline underline-offset-4 decoration-rule-2 cursor-pointer focus-ring rounded-sm"
+                <Link
+                  to={{ view: 'settings' }}
+                  className="text-ink-2 hover:text-ink underline underline-offset-4 decoration-rule-2 focus-ring rounded-sm"
                 >
                   Settings
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate({ view: 'admin' })}
-                  className="text-ink-2 hover:text-ink underline underline-offset-4 decoration-rule-2 cursor-pointer focus-ring rounded-sm"
+                </Link>
+                <Link
+                  to={{ view: 'admin' }}
+                  className="text-ink-2 hover:text-ink underline underline-offset-4 decoration-rule-2 focus-ring rounded-sm"
                 >
                   Mini Admin
-                </button>
+                </Link>
               </div>
             )}
           </aside>

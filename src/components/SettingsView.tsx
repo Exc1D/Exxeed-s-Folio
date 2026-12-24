@@ -314,6 +314,21 @@ export function SettingsView({
                 <input
                   type="checkbox"
                   disabled={!isAdmin}
+                  checked={form.showGridLines}
+                  onChange={(e) => updateField('showGridLines', e.target.checked)}
+                  className="mt-0.5 accent-[var(--folio-accent)] w-4 h-4 rounded-sm"
+                />
+                <span>
+                  <span className="block text-sm text-ink">Show drafting grid</span>
+                  <span className="block text-xs text-ink-3">
+                    Faint ruled squares behind every page, like a notebook.
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={!isAdmin}
                   checked={form.showWritingPrompts}
                   onChange={(e) => updateField('showWritingPrompts', e.target.checked)}
                   className="mt-0.5 accent-[var(--folio-accent)] w-4 h-4 rounded-sm"

@@ -28,6 +28,19 @@ export default defineConfig(() => {
         },
       },
     ],
+    // Libraries change rarely, so readers keep them cached between releases.
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {name: 'firebase', test: /node_modules[\\/]@?firebase/},
+              {name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/},
+            ],
+          },
+        },
+      },
+    },
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {
