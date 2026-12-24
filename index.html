@@ -4,6 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Folio — Personal Journal</title>
+    <script>
+      // Light the right lamp before the first paint, so night readers get no flash.
+      (function () {
+        var lamp;
+        try { lamp = localStorage.getItem('folio_lamp_mode_v1'); } catch (e) {}
+        if (lamp !== 'paper' && lamp !== 'golden' && lamp !== 'dusk') {
+          lamp = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dusk' : 'paper';
+        }
+        document.documentElement.setAttribute('data-lamp', lamp);
+      })();
+    </script>
     <meta name="theme-color" content="#efe8da" />
     <meta name="description" content="A minimalist, functionalist personal blog and writing journal blending vellum editorial warmth with modular grid precision." />
     <meta property="og:title" content="Folio — Personal Journal" />

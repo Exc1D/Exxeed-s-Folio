@@ -12,6 +12,7 @@ import type { AppRoute, PostRecord, PostStatus } from '../types/blog';
 import { formatEntryNumber, formatLedgerDate } from '../lib/sanitize';
 
 interface AdminViewProps {
+  authReady: boolean;
   posts: PostRecord[];
   isSignedIn: boolean;
   isAdmin: boolean;
@@ -28,6 +29,7 @@ interface AdminViewProps {
 }
 
 export function AdminView({
+  authReady,
   posts,
   isSignedIn,
   isAdmin,
@@ -77,6 +79,9 @@ export function AdminView({
       contentHtml: p.contentHtml,
       pinned: p.pinned,
       wordCount: p.wordCount,
+      readingMinutes: p.readingMinutes,
+      authorName: p.authorName,
+      updatedAt: p.updatedAt?.toDate().toISOString() ?? null,
       createdAt: p.createdAt?.toDate().toISOString() ?? null,
       publishedAt: p.publishedAt?.toDate().toISOString() ?? null,
     }));
@@ -99,6 +104,8 @@ export function AdminView({
     try {
       await onToggleStatus(post, next);
       setFeedback(next === 'published' ? `Published "${post.title}".` : `Moved "${post.title}" to drafts.`);
+    } catch {
+      setFeedback(`Couldn’t update "${post.title}". Check your connection and try again.`);
     } finally {
       setBusyId(null);
     }
@@ -109,6 +116,8 @@ export function AdminView({
     setFeedback(null);
     try {
       await onTogglePin(post);
+    } catch {
+      setFeedback(`Couldn’t pin "${post.title}". Check your connection and try again.`);
     } finally {
       setBusyId(null);
     }
@@ -121,6 +130,8 @@ export function AdminView({
       await onDelete(post.id);
       setConfirmDeleteId(null);
       setFeedback(`Deleted "${post.title}".`);
+    } catch {
+      setFeedback(`Couldn’t delete "${post.title}". It is still on the shelf.`);
     } finally {
       setBusyId(null);
     }
@@ -132,10 +143,20 @@ export function AdminView({
     try {
       await onSeedStarters();
       setFeedback('Added three starter entries so you can test reading and editing.');
+    } catch {
+      setFeedback('Couldn’t add the starter entries. Please try again.');
     } finally {
       setSeeding(false);
     }
   };
+
+  if (!authReady) {
+    return (
+      <p role="status" className="py-28 text-center font-serif italic text-ink-3">
+        Unlocking the desk…
+      </p>
+    );
+  }
 
   if (!isSignedIn) {
     return (

@@ -11,7 +11,7 @@ import {
   Timestamp,
   updateDoc,
   where,
-} from 'firebase/firestore';
+} from 'firebase/firestore/lite';
 import {
   DEFAULT_SITE_SETTINGS,
   SCHEMA_LIMITS,
@@ -79,8 +79,8 @@ export async function fetchPosts(isAdmin: boolean): Promise<PostRecord[]> {
     const colRef = collection(db, POSTS_COLLECTION);
     // Non-admins MUST filter by status == 'published' to satisfy Firestore security rules
     const q = isAdmin
-      ? query(colRef, limit(100))
-      : query(colRef, where('status', '==', 'published'), limit(100));
+      ? query(colRef, limit(1000))
+      : query(colRef, where('status', '==', 'published'), limit(1000));
     const snap = await getDocs(q);
     const items = snap.docs.map((d) => mapPostDoc(d.id, d.data() as Record<string, unknown>));
     return sortPostsDescending(items);

@@ -142,9 +142,17 @@ export function setAmbientRain(enabled: boolean): void {
     data[i] = (b0 + b1 + b2 + white * 0.018) * 1.4;
   }
 
+  // Blend the tail into the head so the loop has no audible seam.
+  const fade = Math.floor(ctx.sampleRate * 0.25);
+  for (let i = 0; i < fade; i += 1) {
+    const t = i / fade;
+    data[i] = data[i] * t + data[sampleCount - fade + i] * (1 - t);
+  }
+
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   source.loop = true;
+  source.loopEnd = (sampleCount - fade) / ctx.sampleRate;
 
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';

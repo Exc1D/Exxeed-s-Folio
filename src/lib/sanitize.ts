@@ -26,6 +26,48 @@ const ALLOWED_TAGS = [
 
 const ALLOWED_ATTR = ['href', 'target', 'rel'];
 
+const BLOCK_SELECTOR = 'p,h2,h3,ul,ol,li,blockquote,pre,hr,div';
+const INLINE_TAGS = new Set(['A', 'B', 'BR', 'CODE', 'EM', 'I', 'S', 'STRIKE', 'STRONG', 'U']);
+
+/**
+ * contentEditable and pasted text leave loose text and <div> lines behind.
+ * Fold them into real paragraphs so spacing and the drop cap always apply.
+ */
+function normalizeBlocks(root: HTMLElement): void {
+  Array.from(root.querySelectorAll('div'))
+    .reverse()
+    .forEach((div) => {
+      if (div.querySelector(BLOCK_SELECTOR)) {
+        div.replaceWith(...Array.from(div.childNodes));
+      } else {
+        const p = document.createElement('p');
+        p.append(...Array.from(div.childNodes));
+        div.replaceWith(p);
+      }
+    });
+
+  // Splitting a list out of a paragraph leaves empty shells behind.
+  root.querySelectorAll('p').forEach((p) => {
+    if (!p.hasChildNodes()) p.remove();
+  });
+
+  let run: HTMLParagraphElement | null = null;
+  Array.from(root.childNodes).forEach((node) => {
+    const inline =
+      node.nodeType === Node.TEXT_NODE || INLINE_TAGS.has((node as Element).tagName);
+    if (!inline) {
+      run = null;
+      return;
+    }
+    if (!run) {
+      if (!node.textContent?.trim() && node.nodeName !== 'BR') return;
+      run = document.createElement('p');
+      root.insertBefore(run, node);
+    }
+    run.appendChild(node);
+  });
+}
+
 export function sanitizePostHtml(rawHtml: string): string {
   const clean = DOMPurify.sanitize(rawHtml, {
     ALLOWED_TAGS,
@@ -33,9 +75,12 @@ export function sanitizePostHtml(rawHtml: string): string {
     ALLOW_DATA_ATTR: false,
   });
 
+  // A template is inert, so nothing loads or runs while we tidy the markup.
+  const template = document.createElement('template');
+  template.innerHTML = `<div>${clean}</div>`;
+  const wrapper = template.content.firstElementChild as HTMLElement;
+
   // Ensure external links stay safe with rel="noopener noreferrer"
-  const wrapper = document.createElement('div');
-  wrapper.innerHTML = clean;
   wrapper.querySelectorAll('a').forEach((anchor) => {
     const href = anchor.getAttribute('href') || '';
     if (!/^(https?:\/\/|mailto:|\/)/i.test(href.trim())) {
@@ -46,13 +91,19 @@ export function sanitizePostHtml(rawHtml: string): string {
     }
   });
 
-  return wrapper.innerHTML.slice(0, SCHEMA_LIMITS.contentHtmlMax);
+  normalizeBlocks(wrapper);
+  return wrapper.innerHTML;
 }
 
 export function stripHtmlToText(html: string): string {
-  const div = document.createElement('div');
-  div.innerHTML = DOMPurify.sanitize(html, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
-  return (div.textContent || div.innerText || '').replace(/\s+/g, ' ').trim();
+  // Keep a space where blocks meet, or "end.</p><p>Next" counts as one word.
+  const spaced = html.replace(/<(\/(p|h2|h3|li|blockquote|pre|div)|br|hr)\b[^>]*>/gi, '$& ');
+  const fragment = DOMPurify.sanitize(spaced, {
+    ALLOWED_TAGS: [],
+    ALLOWED_ATTR: [],
+    RETURN_DOM_FRAGMENT: true,
+  });
+  return (fragment?.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
 export function generateSlug(title: string): string {
@@ -108,8 +159,7 @@ export function formatReadableDate(date: Date | null): string {
 }
 
 export function isValidSafeUrl(url: string): boolean {
-  const trimmed = url.trim();
-  return /^(https?:\/\/|mailto:)/i.test(trimmed);
+  return /^(https?:\/\/[^\s/]+\.|https?:\/\/localhost|mailto:[^\s@]+@)\S*$/i.test(url.trim());
 }
 
 /**

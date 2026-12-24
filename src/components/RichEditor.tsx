@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bold,
@@ -32,12 +32,15 @@ import {
   type SiteSettings,
 } from '../types/blog';
 import {
+  buildExcerpt,
   computeWordCountAndReadingTime,
   generateSlug,
   isValidSafeUrl,
   sanitizePostHtml,
 } from '../lib/sanitize';
 import { playPaperFlip, playSoftKeyTick } from '../lib/deskAudio';
+import { applyBlockShortcut } from '../lib/editorShortcuts';
+import { readStoredJson, writeStored } from '../lib/storage';
 
 interface RichEditorProps {
   existingPost: PostRecord | null;
@@ -50,6 +53,24 @@ interface RichEditorProps {
 
 const COZY_PAGE_GOAL = 250;
 
+interface Draft {
+  title: string;
+  slug: string;
+  topic: string;
+  excerpt: string;
+  html: string;
+  entryNumber: number;
+  pinned: boolean;
+}
+
+interface StoredDraft {
+  draft: Draft;
+  savedAt: number;
+  baseUpdatedAt: number;
+}
+
+const draftKey = (postId?: string) => `folio_draft_${postId ?? 'new'}`;
+
 export function RichEditor({
   existingPost,
   defaultEntryNumber,
@@ -61,16 +82,35 @@ export function RichEditor({
   const editorRef = useRef<HTMLDivElement | null>(null);
   const savedRangeRef = useRef<Range | null>(null);
 
-  const [title, setTitle] = useState(existingPost?.title ?? '');
-  const [slug, setSlug] = useState(existingPost?.slug ?? '');
+  // What is on the shelf right now, to compare against and to fall back to.
+  const [saved, setSaved] = useState<Draft>(() => {
+    const auto =
+      existingPost && existingPost.excerpt === buildExcerpt(existingPost.contentHtml);
+    return {
+      title: existingPost?.title ?? '',
+      slug: existingPost?.slug ?? '',
+      topic: existingPost?.topic ?? '',
+      // An automatic summary stays blank here so it keeps following the text.
+      excerpt: auto ? '' : (existingPost?.excerpt ?? ''),
+      html: existingPost?.contentHtml ?? '',
+      entryNumber: existingPost?.entryNumber ?? defaultEntryNumber,
+      pinned: existingPost?.pinned ?? false,
+    };
+  });
+  const [recovered, setRecovered] = useState(() => {
+    const stored = readStoredJson<StoredDraft>(draftKey(existingPost?.id));
+    return stored?.draft && typeof stored.draft.html === 'string' ? stored : null;
+  });
+  const initial = recovered?.draft ?? saved;
+
+  const [title, setTitle] = useState(initial.title);
+  const [slug, setSlug] = useState(initial.slug);
   const [slugTouched, setSlugTouched] = useState(Boolean(existingPost));
-  const [topic, setTopic] = useState(existingPost?.topic ?? '');
-  const [excerpt, setExcerpt] = useState(existingPost?.excerpt ?? '');
-  const [entryNumber, setEntryNumber] = useState(
-    existingPost?.entryNumber ?? defaultEntryNumber,
-  );
-  const [pinned, setPinned] = useState(existingPost?.pinned ?? false);
-  const [html, setHtml] = useState(existingPost?.contentHtml ?? '');
+  const [topic, setTopic] = useState(initial.topic);
+  const [excerpt, setExcerpt] = useState(initial.excerpt);
+  const [entryNumber, setEntryNumber] = useState(initial.entryNumber);
+  const [pinned, setPinned] = useState(initial.pinned);
+  const [html, setHtml] = useState(initial.html);
   const [previewMode, setPreviewMode] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [showMeta, setShowMeta] = useState(false);
@@ -92,9 +132,10 @@ export function RichEditor({
       if (editorRef.current.innerHTML !== html) {
         editorRef.current.innerHTML = html;
       }
+      document.execCommand('defaultParagraphSeparator', false, 'p');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [previewMode, existingPost?.id]);
+  }, [previewMode]);
 
   useEffect(() => {
     if (!slugTouched && title.trim()) {
@@ -102,7 +143,53 @@ export function RichEditor({
     }
   }, [title, slugTouched]);
 
-  const { wordCount, readingMinutes } = computeWordCountAndReadingTime(html);
+  const { wordCount, readingMinutes } = useMemo(
+    () => computeWordCountAndReadingTime(html),
+    [html],
+  );
+
+  const draft: Draft = { title, slug, topic, excerpt, html, entryNumber, pinned };
+  // A new page has no content until something is actually written on it.
+  const dirty = existingPost
+    ? (Object.keys(draft) as (keyof Draft)[]).some((k) => draft[k] !== saved[k])
+    : Boolean(title.trim() || wordCount || topic.trim() || excerpt.trim());
+
+  const postId = existingPost?.id;
+  const baseUpdatedAt = existingPost?.updatedAt?.toMillis() ?? 0;
+
+  // Keep unsaved words in this browser, so a closed tab never costs a page.
+  const pendingRef = useRef<() => void>(() => {});
+  pendingRef.current = () => {
+    writeStored(
+      draftKey(postId),
+      dirty ? JSON.stringify({ draft, savedAt: Date.now(), baseUpdatedAt }) : null,
+    );
+  };
+  useEffect(() => {
+    const timer = window.setTimeout(() => pendingRef.current(), 500);
+    return () => window.clearTimeout(timer);
+  }, [title, slug, topic, excerpt, html, entryNumber, pinned, dirty]);
+  useEffect(() => {
+    const flush = () => pendingRef.current();
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
+
+  const discardRecovered = () => {
+    setTitle(saved.title);
+    setSlug(saved.slug);
+    setTopic(saved.topic);
+    setExcerpt(saved.excerpt);
+    setEntryNumber(saved.entryNumber);
+    setPinned(saved.pinned);
+    setHtml(saved.html);
+    if (editorRef.current) editorRef.current.innerHTML = saved.html;
+    setRecovered(null);
+    writeStored(draftKey(postId), null);
+  };
 
   const syncHtml = useCallback(() => {
     if (editorRef.current) {
@@ -174,7 +261,16 @@ export function RichEditor({
     }
     editorRef.current?.focus();
     restoreSelection();
-    document.execCommand('createLink', false, linkUrl.trim());
+    const href = linkUrl.trim();
+    if (window.getSelection()?.isCollapsed) {
+      // Nothing selected: set the address itself down as the link text.
+      const anchor = document.createElement('a');
+      anchor.href = href;
+      anchor.textContent = href.replace(/^(https?:\/\/|mailto:)/i, '');
+      document.execCommand('insertHTML', false, anchor.outerHTML);
+    } else {
+      document.execCommand('createLink', false, href);
+    }
     syncHtml();
     setLinkOpen(false);
     setLinkError(null);
@@ -194,12 +290,14 @@ export function RichEditor({
       const rawHtml = previewMode ? html : editorRef.current?.innerHTML ?? html;
       const cleanHtml = sanitizePostHtml(rawHtml);
 
+      if (savingStatus) return;
       if (cleanHtml.length > SCHEMA_LIMITS.contentHtmlMax) {
         setErrorMsg('This entry is longer than the maximum supported length.');
         return;
       }
 
       const safeSlug = generateSlug(slug.trim() || cleanTitle);
+      const snapshot: Draft = { title, slug, topic, excerpt, html: rawHtml, entryNumber, pinned };
 
       setSavingStatus(status);
       try {
@@ -214,6 +312,12 @@ export function RichEditor({
           pinned,
           authorName: existingPost?.authorName || settings.authorDisplayName,
         });
+        setSaved(snapshot);
+        setHtml((current) => (current === html ? rawHtml : current));
+        setRecovered(null);
+        writeStored(draftKey(postId), null);
+        // Publishing closes the desk; its parting autosave must not bring the words back.
+        pendingRef.current = () => writeStored(draftKey(postId), null);
         setSavedNotice(status === 'published' ? 'Published to your journal.' : 'Draft saved.');
       } catch {
         setErrorMsg('Could not save this entry. Please check your connection and try again.');
@@ -231,6 +335,8 @@ export function RichEditor({
       entryNumber,
       defaultEntryNumber,
       pinned,
+      savingStatus,
+      postId,
       existingPost?.authorName,
       settings.authorDisplayName,
       onSave,
@@ -252,11 +358,28 @@ export function RichEditor({
   }, [handleSave, existingPost?.status, focusMode]);
 
   const handleKeyDownEditor = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!soundEnabled) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      handleOpenLink();
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter' || e.key === ' ') {
+    if (soundEnabled && (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter')) {
       playSoftKeyTick();
     }
+    if (e.key === ' ' && editorRef.current && applyBlockShortcut(editorRef.current)) {
+      e.preventDefault();
+      syncHtml();
+    }
+  };
+
+  // Pasted text arrives without the fonts and colours of wherever it came from.
+  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const rich = e.clipboardData.getData('text/html');
+    if (!rich) return;
+    e.preventDefault();
+    document.execCommand('insertHTML', false, sanitizePostHtml(rich));
+    syncHtml();
   };
 
   const handleFlipPrompt = () => {
@@ -309,7 +432,7 @@ export function RichEditor({
     { label: 'Quote', icon: <Quote size={15} />, onClick: () => toggleBlock('BLOCKQUOTE') },
     { label: 'Inline code', icon: <Code size={15} />, onClick: insertInlineCode },
     { label: 'Code block', icon: <FileCode2 size={15} />, onClick: () => toggleBlock('PRE') },
-    { label: 'Insert link', icon: <Link2 size={15} />, onClick: handleOpenLink },
+    { label: 'Insert link', icon: <Link2 size={15} />, onClick: handleOpenLink, shortcut: 'K' },
     {
       label: 'Divider line',
       icon: <Minus size={15} />,
@@ -379,6 +502,33 @@ export function RichEditor({
         </div>
       </div>
 
+      {recovered && (
+        <div
+          role="status"
+          className="mt-5 px-4 py-3 text-sm text-ink accent-bg-soft border border-rule rounded-sm flex flex-wrap items-center justify-between gap-3"
+        >
+          <span>
+            Picked up your unsaved words from{' '}
+            {new Date(recovered.savedAt).toLocaleString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+            })}
+            .
+            {recovered.baseUpdatedAt !== baseUpdatedAt &&
+              ' The saved entry has changed since then, so read it over before saving.'}
+          </span>
+          <button
+            type="button"
+            onClick={discardRecovered}
+            className="text-xs font-medium underline underline-offset-4 cursor-pointer focus-ring rounded-sm"
+          >
+            Discard them
+          </button>
+        </div>
+      )}
+
       {/* Feedback messages */}
       {errorMsg && (
         <div
@@ -388,7 +538,7 @@ export function RichEditor({
           {errorMsg}
         </div>
       )}
-      {savedNotice && !errorMsg && (
+      {savedNotice && !errorMsg && !dirty && (
         <div
           role="status"
           className="mt-5 px-4 py-3 text-sm text-ink accent-bg-soft border border-rule rounded-sm"
@@ -501,7 +651,7 @@ export function RichEditor({
           {/* Writing canvas or live sanitized preview */}
           {previewMode ? (
             <div
-              className={`${proseClass} min-h-[360px]`}
+              className={`${proseClass} folio-drop-cap min-h-[360px]`}
               dangerouslySetInnerHTML={{
                 __html: sanitizePostHtml(
                   html || '<p><em>Nothing written yet. Switch back to Edit to start typing.</em></p>',
@@ -516,10 +666,11 @@ export function RichEditor({
               role="textbox"
               aria-multiline="true"
               aria-label="Entry body"
-              data-placeholder="Start writing your thoughts here. Select text to format using the bar above..."
+              data-placeholder="Start writing here. Try ## for a heading, > for a quote, - for a list..."
               onInput={syncHtml}
               onBlur={syncHtml}
               onKeyDown={handleKeyDownEditor}
+              onPaste={handlePaste}
               className={`${proseClass} folio-editor-surface min-h-[420px] pb-16`}
             />
           )}
@@ -566,6 +717,9 @@ export function RichEditor({
                 {wordCount >= COZY_PAGE_GOAL
                   ? 'A full page kept.'
                   : `${readingMinutes} min read`}
+              </p>
+              <p className="text-ink-3 font-sans text-[11px]" aria-live="polite">
+                {dirty ? 'Unsaved, held in this browser' : existingPost ? 'All saved' : 'Blank page'}
               </p>
             </div>
           </div>

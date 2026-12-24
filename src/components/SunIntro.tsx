@@ -299,7 +299,7 @@ export function SunIntro({ blogTitle, tagline, dataReady, onComplete }: SunIntro
             style={{
               width: 'min(42vmin, 340px)',
               height: 'min(42vmin, 340px)',
-              backgroundColor: 'rgba(224, 70, 29, 0.12)',
+              backgroundColor: 'var(--folio-accent-soft)',
               transform: phase === 'settled' ? 'scale(1.04)' : 'scale(1)',
               transition: 'transform 600ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}

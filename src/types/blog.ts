@@ -1,4 +1,4 @@
-import type { Timestamp } from 'firebase/firestore';
+import type { Timestamp } from 'firebase/firestore/lite';
 
 export type PostStatus = 'draft' | 'published';
 export type ReadingWidth = 'narrow' | 'standard' | 'wide';
@@ -59,7 +59,8 @@ export type AppRoute =
   | { view: 'admin' }
   | { view: 'settings' }
   | { view: 'editor'; postId?: string }
-  | { view: 'post'; slug: string };
+  | { view: 'post'; slug: string }
+  | { view: 'missing' };
 
 /**
  * Schema bounds mirrored verbatim from firebase-blueprint.json
